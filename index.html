@@ -23,18 +23,20 @@ h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0;font-weight:700}
 .sub{color:var(--dim);margin:6px 0 0;max-width:62ch}
 #mode{font-size:14px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
 #mode.live{color:#fff;border-color:var(--hot);background:#3a1608}
+.hright{display:flex;gap:10px;align-items:center}
+#hplay{min-height:44px;padding:0 20px;border:0;border-radius:99px;background:var(--hot);color:#1a0800;font:700 16px "Space Grotesk",sans-serif;cursor:pointer}
 </style>
 <header>
   <div>
     <h1>Planet orchestra</h1>
     <p class="sub">The Earth, played as music. Earthquakes, volcanoes, ocean waves, the sun and the aurora each have their own instrument. The map lights up as they play.</p>
   </div>
-  <span id="mode">Not playing</span>
+  <div class="hright"><span id="mode">Not playing</span><button id="hplay" type="button">Play</button></div>
 </header>
 
 <style>
 .sky{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-bottom:12px;background:#0b1233;min-height:56px}
-#sky{display:block;width:100%;aspect-ratio:21/9}
+#sky{display:block;width:100%;aspect-ratio:21/9;max-height:46vh}
 @media(max-width:600px){#sky{aspect-ratio:16/10}}
 .sky.off #sky,.sky.off #skycap{display:none}
 #skycap{position:absolute;left:14px;bottom:12px;right:14px;text-shadow:0 1px 10px #000a;pointer-events:none}
@@ -376,14 +378,15 @@ $('go').onclick=async()=>{
   try{if(!ac)audio();await ac.resume()}catch(e){$('go').textContent='Sound is blocked here';return}
   await load();
   $('log').innerHTML='';
-  $('go').hidden=true;playing=true;last=performance.now();
+  $('go').hidden=true;playing=true;last=performance.now();$('hplay').textContent='Pause';
   setInterval(poll,60000);
 };
 $('stop').onclick=async()=>{
   if(!ac)return;
-  playing=!playing;$('stop').textContent=playing?'Pause':'Play';
+  playing=!playing;$('stop').textContent=$('hplay').textContent=playing?'Pause':'Play';
   if(playing){last=performance.now();await ac.resume()}else await ac.suspend();
 };
+$('hplay').onclick=()=>{if(!ac||!$('go').hidden)$('go').click();else $('stop').click()};
 $('vol').oninput=()=>{if(master)master.gain.value=$('vol').value/100};
 try{const s=localStorage.getItem('po-set');if(s)$('set').value=s}catch(e){}
 $('set').onchange=()=>{try{localStorage.setItem('po-set',$('set').value)}catch(e){}if(ac)setDrone()};
@@ -429,10 +432,15 @@ async function loadCam(c){
   try{
     let got=camCache.get(c[0]);
     if(!got||Date.now()-got.t>8*60000){
-      const u=`https://api.windy.com/webcams/api/v3/webcams?nearby=${c[2]},${c[3]},60&include=images,location,urls&limit=20`;
+      const u=`https://api.windy.com/webcams/api/v3/webcams?nearby=${c[2]},${c[3]},80&include=images,location,urls,categories&limit=50`;
       const r=await fetch(u,{headers:{'X-WINDY-API-KEY':WINDY_KEY}});if(!r.ok)throw r.status;
       const j=await r.json();
-      got={t:Date.now(),cams:(j.webcams||[]).filter(w=>w.images?.current?.preview&&w.status!=='inactive')};camCache.set(c[0],got);
+      const cats=w=>(w.categories||[]).map(x=>String(x.id||x.name||x).toLowerCase());
+      const BAD=['traffic','indoor','parking','construction','camping','golf','sportarea','airport','building','square'];
+      const GOOD=['landscape','coast','beach','lake','mountain','water','meteo','island','bay','forest','city'];
+      const ok=(j.webcams||[]).filter(w=>w.images?.current?.preview&&w.status!=='inactive'&&!cats(w).some(k=>BAD.includes(k))&&!/traffic|road|street|highway|parking|intersection|cam \d+/i.test(w.title||''));
+      const best=ok.filter(w=>cats(w).some(k=>GOOD.includes(k)));
+      got={t:Date.now(),cams:best.length?best:ok};camCache.set(c[0],got);
     }
     if(sky.city!==c)return;
     if(!got.cams.length){fig.hidden=true;return}
