@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planet orchestra</title>
+<meta name="claude:search" content="A generative music page that turns real Earth data into sound: earthquakes, erupting volcanoes, ocean wave buoys, solar flares and the aurora. Each event plays an instrument in sound sets such as temple bells and gongs or deep ocean sonar and whale calls, and glows on a dark world map. It is a data sonification toy, like an ambient radio driven by the planet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#070b16;--ink:#e8ecf5;--dim:#8a93ab;--line:#1a2340;--hot:#ff7a3d;--deep:#4fb3ff;--card:#0d1426;--sea:#3ad1c2;--sun:#ffd84a;--aur:#7dff9a;--lava:#ff4a6e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 48px}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:14px}
+h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0;font-weight:700}
+.sub{color:var(--dim);margin:6px 0 0;max-width:62ch}
+#mode{font-size:14px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+#mode.live{color:#fff;border-color:var(--hot);background:#3a1608}
+</style>
+<header>
+  <div>
+    <h1>Planet orchestra</h1>
+    <p class="sub">The Earth, played as music. Earthquakes, volcanoes, ocean waves, the sun and the aurora each have their own instrument. The map lights up as they play.</p>
+  </div>
+  <span id="mode">Not playing</span>
+</header>
+
+<style>
+.stage{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#050812}
+canvas{display:block;width:100%;aspect-ratio:2/1}
+#go{position:absolute;inset:0;margin:auto;width:min(260px,70%);height:64px;border:0;border-radius:99px;background:var(--hot);color:#1a0800;font:700 20px "Space Grotesk",sans-serif;cursor:pointer;box-shadow:0 0 40px #ff7a3d66}
+#go:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#clock{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--dim)}
+#bar{position:absolute;left:0;bottom:0;height:3px;background:var(--hot);width:0}
+</style>
+<div class="stage">
+  <canvas id="map"></canvas>
+  <button id="go" type="button">Play the planet</button>
+  <div id="clock"></div>
+  <div id="bar"></div>
+</div>
+
+<style>
+.controls{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin:16px 0 8px}
+.controls label{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--dim)}
+input[type=range]{width:140px;accent-color:var(--hot);height:44px}
+select{min-height:44px;font:600 16px "Space Grotesk",sans-serif;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:0 12px}
+.controls button{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px "Space Grotesk",sans-serif;cursor:pointer}
+.layers{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.layers label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:15px;cursor:pointer}
+.layers input{width:20px;height:20px;accent-color:var(--hot)}
+.layers i{width:10px;height:10px;border-radius:50%;display:inline-block}
+</style>
+<div class="controls">
+  <label for="set">Sound <select id="set"><option value="temple">Temple</option><option value="ocean">Deep ocean</option><option value="classic">Classic</option></select></label>
+  <button id="stop" type="button">Pause</button>
+  <label for="vol">Volume <input id="vol" type="range" min="0" max="100" value="70"></label>
+  <label for="speed">One day in <input id="speed" type="range" min="1" max="10" value="4"><span id="speedv">4 min</span></label>
+  <label for="drone"><input id="drone" type="checkbox" checked style="width:22px;height:22px;accent-color:var(--hot)"> Drone</label>
+</div>
+<div class="layers" id="layers"></div>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card h2{font-size:18px;margin:0 0 10px}
+#log{list-style:none;margin:0;padding:0;font-size:15px;max-height:300px;overflow:auto}
+#log li{display:flex;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+#log b{width:5.2em;flex:none}
+#log span{color:var(--dim)}
+.key p{margin:0 0 8px;color:var(--dim)}
+.key strong{color:var(--ink)}
+#note{font-size:13px;color:var(--dim);margin-top:14px}
+</style>
+<div class="grid">
+  <section class="card">
+    <h2>Now playing</h2>
+    <ul id="log"><li><span>Press play to start.</span></li></ul>
+  </section>
+  <section class="card key">
+    <h2>How it plays</h2>
+    <p><strong style="color:var(--hot)">Earthquakes:</strong> size picks the instrument (bell, marimba, gong in Temple). Depth picks the note. Left and right follow longitude.</p>
+    <p><strong style="color:var(--lava)">Volcanoes:</strong> each volcano erupting this week breathes once per loop as a low swell.</p>
+    <p><strong style="color:var(--sea)">Ocean:</strong> a wave sweeps west to east across the ocean buoys. Higher waves at a buoy make a bigger swell.</p>
+    <p><strong style="color:var(--sun)">Sun:</strong> each solar flare is a bright rising shimmer. The sun runs on its own clock: one loop plays its past 7 days.</p>
+    <p><strong style="color:var(--aur)">Aurora:</strong> a high, soft choir. It gets louder and the map's poles glow when geomagnetic activity rises.</p>
+    <p id="note"></p>
+  </section>
+</div>
+</main>
+
+<script>
+{
+// Real USGS M2.5+ quakes from the past day (fetched 16 Dec 2026), used when the live feed is blocked.
+const SAMPLE=[[1797396797389,5,10,40.0722,-29.559,"150 km ENE of Santa Cruz das Flores, Portugal"],[1797392750277,3.4,5,56.437,-149.139,"231 km SE of Chiniak, Alaska"],[1797392605683,4.3,597.756,-22.3665,-179.5953,"South of the Fiji Islands"],[1797391801389,3.5,5,56.423,-149.247,"226 km SE of Chiniak, Alaska"],[1797389681372,2.7,101.5,61.685,-151.75,"38 km SSW of Skwentna, Alaska"],[1797389033043,4.5,35,-8.4169,-80.2337,"120 km WSW of Santiago de Cao, Peru"],[1797388826000,3.21,8.66,19.0865,-67.3178,"69 km NNW of San Antonio, Puerto Rico"],[1797388604411,4.4,70.731,-7.7127,128.9909,"237 km ENE of Lospalos, Timor Leste"],[1797387870949,2.9,8.9,55.568,-156.991,"119 km SE of Chignik, Alaska"],[1797386619769,4.5,532.149,-24.3212,179.7991,"South of the Fiji Islands"],[1797382848563,5.7,567.115,27.4159,138.92,"Bonin Islands, Japan region"],[1797381025511,2.9,10,56.274,-149.4932,"225 km SE of Chiniak, Alaska"],[1797377835375,2.5,9.9,61.723,-149.853,"10 km ESE of Willow, Alaska"],[1797376153772,2.7,5,56.989,-156.044,"100 km SE of Ugashik, Alaska"],[1797373987280,2.5,62.2,57.394,-155.732,"79 km WSW of Karluk, Alaska"],[1797373638280,2.8,10,56.4459,-149.1737,"229 km SE of Chiniak, Alaska"],[1797373493860,3.91,22.01,19.551,-156.016,"6 km WSW of Kahaluu-Keauhou, Hawaii"],[1797373404798,4.5,96.399,-10.7089,166.0309,"25 km E of Lata, Solomon Islands"],[1797372197263,2.9,6.2,55.607,-157.007,"116 km SE of Chignik, Alaska"],[1797372035629,3.9,15.1,55.46,-156.922,"131 km SE of Chignik, Alaska"],[1797367855151,4.6,10,51.8352,-170.8146,"181 km SW of Nikolski, Alaska"],[1797364702147,3.5,40.9,60.516,-150.445,"17 km E of Funny River, Alaska"],[1797362588421,4.6,78.919,2.6408,127.1355,"140 km NW of Tobelo, Indonesia"],[1797361947705,5.3,34.061,-15.9244,167.218,"24 km NW of Norsup, Vanuatu"],[1797360851818,4.7,10,39.6885,74.1655,"92 km SE of Gul'cha, Kyrgyzstan"],[1797357979490,3.18,22.87,18.8993,-65.909,"51 km N of Loiza, Puerto Rico"],[1797357126042,4.8,10,28.5992,142.6265,"Bonin Islands, Japan region"],[1797357056766,4.5,556.13,-20.7411,-62.9573,"48 km SE of Boyuibe, Bolivia"],[1797356160176,2.6,5,38.8214,-105.59,"9 km NW of Guffey, Colorado"],[1797348405436,4.5,48.9,35.2901,23.2459,"40 km W of Palaiochora, Greece"],[1797343917501,5.2,113.689,-60.2123,-27.3185,"South Sandwich Islands region"],[1797343526654,4.9,10,-6.2893,102.2964,"271 km SSW of Pagar Alam, Indonesia"],[1797342026870,2.96,11.15,19.7793,-156.0908,"12 km WNW of Kalaoa, Hawaii"],[1797340311274,4.9,53.597,5.6486,125.4073,"3 km WNW of Nuing, Philippines"],[1797339681038,4.7,10.769,5.446,125.4266,"6 km NW of Sarangani, Philippines"],[1797337122029,3,10,31.7744,-114.2734,"23 km ENE of Golfo de Santa Clara, Mexico"],[1797337085529,3.9,5.9,53.555,-163.289,"144 km S of False Pass, Alaska"],[1797333684793,3.2,5,66.014,-162.548,"10 km SE of Deering, Alaska"],[1797333681991,4,10,50.6721,-130.2837,"226 km W of Port McNeill, Canada"],[1797328291542,4.3,52.078,51.5043,-176.4916,"42 km SSE of Adak, Alaska"],[1797326472908,2.5,71.6,59.612,-152.185,"27 km SW of Anchor Point, Alaska"],[1797325130533,3.1,5,38.83,-105.5298,"8 km N of Guffey, Colorado"],[1797324775248,2.5,150.5,59.892,-153.317,"45 km ENE of Pedro Bay, Alaska"],[1797322091754,4.8,27.735,59.2538,163.9162,"48 km E of Ossora, Russia"],[1797317028868,4.6,235.282,-22.9821,-66.6082,"97 km WSW of Abra Pampa, Argentina"],[1797315717042,5.3,10,59.3804,163.9549,"52 km ENE of Ossora, Russia"]];
+// NOAA GOES X-ray flares, past 7 days (fetched 15 Dec 2026): begin time, class.
+const FLARES=[["2026-12-09T01:22:00Z","B7.0"],["2026-12-09T01:54:00Z","C1.2"],["2026-12-09T05:14:00Z","C1.6"],["2026-12-09T14:44:00Z","C1.0"],["2026-12-09T16:12:00Z","B9.1"],["2026-12-09T22:47:00Z","B6.7"],["2026-12-10T01:42:00Z","B6.2"],["2026-12-10T05:16:00Z","C1.4"],["2026-12-10T09:37:00Z","C1.6"],["2026-12-10T16:06:00Z","C1.2"],["2026-12-10T18:27:00Z","C2.0"],["2026-12-10T22:37:00Z","C2.0"],["2026-12-11T00:10:00Z","B8.6"],["2026-12-11T02:19:00Z","B7.0"],["2026-12-11T02:27:00Z","B7.9"],["2026-12-11T08:06:00Z","C1.1"],["2026-12-11T12:59:00Z","C1.1"],["2026-12-11T19:12:00Z","B5.8"],["2026-12-12T00:08:00Z","C9.7"],["2026-12-12T12:24:00Z","B5.5"],["2026-12-12T20:55:00Z","C3.4"],["2026-12-13T03:30:00Z","B7.4"],["2026-12-13T09:59:00Z","C2.4"],["2026-12-13T14:13:00Z","C1.3"],["2026-12-13T15:35:00Z","C3.4"],["2026-12-13T18:02:00Z","B9.2"],["2026-12-13T18:16:00Z","C3.8"],["2026-12-13T22:39:00Z","C2.5"],["2026-12-13T23:38:00Z","C5.2"],["2026-12-14T06:47:00Z","B9.2"],["2026-12-14T11:20:00Z","B7.5"],["2026-12-14T11:55:00Z","B6.7"],["2026-12-14T13:32:00Z","B6.1"],["2026-12-14T15:39:00Z","B6.6"],["2026-12-14T17:36:00Z","B8.5"],["2026-12-15T04:56:00Z","B5.5"],["2026-12-15T16:33:00Z","B5.4"]];
+// NOAA planetary Kp index, 3-hour steps (fetched 16 Dec 2026).
+const KP=[["2026-12-14T09:00:00Z",2.33],["2026-12-14T12:00:00Z",2],["2026-12-14T15:00:00Z",2.67],["2026-12-14T18:00:00Z",2.33],["2026-12-14T21:00:00Z",2.67],["2026-12-15T00:00:00Z",2],["2026-12-15T03:00:00Z",3.33],["2026-12-15T06:00:00Z",3.33],["2026-12-15T09:00:00Z",3.67],["2026-12-15T12:00:00Z",2.33],["2026-12-15T15:00:00Z",2.33],["2026-12-15T18:00:00Z",2],["2026-12-15T21:00:00Z",3],["2026-12-16T00:00:00Z",1.67],["2026-12-16T03:00:00Z",2.33],["2026-12-16T06:00:00Z",2]];
+// NOAA NDBC buoys with a wave reading (fetched 15 Dec 2026): id, lat, lon, wave height m, wind m/s.
+const BUOYS=[["41004",32.502,-79.099,2.7,10],["41010",28.86,-78.478,2.4,7],["41040",14.568,-53.037,2.2,8],["41041",14.259,-46.052,2.2,7],["41043",21.083,-64.853,2.6,9],["41044",21.582,-58.63,3.7,12],["41048",31.878,-69.722,3.3,12],["44007",43.525,-70.14,2.9,5],["44011",41.088,-66.546,7.1,8],["44020",41.497,-70.283,0.5,4],["44137",42.26,-62.03,5.7,16],["44150",42.5,-64.02,6.2,18],["44489",45.49,-61.14,1.5,10],["42058",14.114,-75.949,3.9,11],["42060",16.428,-63.21,2,10],["42001",25.922,-89.638,2.4,11],["42012",30.061,-87.547,0.9,6],["42036",28.5,-84.505,2.5,10],["42055",22.14,-94.112,3.5,12],["46002",42.56,-130.523,3.5,9],["46005",46.147,-131.077,3.9,12],["46013",38.235,-123.317,2.5,6],["46025",33.765,-119.077,0.6,2],["46028",35.763,-121.9,2.9,9],["46042",36.787,-122.408,2.4,7],["46054",34.274,-120.468,2,5],["46089",45.928,-125.815,4.6,3],["46131",49.91,-124.98,0.2,1],["46146",49.34,-123.73,0.5,5],["46205",54.18,-134.32,5.3,7],["46208",52.52,-132.69,4.9,10],["51000",23.534,-153.752,2.8,8],["51001",24.475,-162.03,2.2,6],["51002",17.07,-157.755,3.2,11],["51004",17.504,-152.197,3.4,12],["46035",57.034,-177.468,1.5,9],["46060",60.571,-146.795,1,7],["46066",52.776,-154.992,7.6,17],["46070",55.048,175.246,5.9,13],["46072",51.645,-172.145,4.4,15],["46076",59.508,-148.005,2,2],["46083",58.276,-138.024,4.9,4],["46085",55.84,-142.895,3.6,12]];
+// Smithsonian weekly volcanic activity report (15 Dec 2026). Locations are approximate summit points.
+const VOLC=[["Pelorus Reef","Tonga",-17.8,-174.8,"submarine eruption seen from space"],["Aira (Sakurajima)","Japan",31.59,130.66,"ash plumes"],["Ambae","Vanuatu",-15.39,167.83,"gas and ash"],["Ambrym","Vanuatu",-16.25,168.12,"lava and Strombolian bursts"],["Great Sitkin","United States",52.08,-176.13,"slow summit lava flow"],["Ibu","Indonesia",1.49,127.63,"daily ash plumes"],["Kanlaon","Philippines",10.41,123.13,"ash and gas"],["Karangetang","Indonesia",2.78,125.41,"lava and ash"],["Kilauea","United States",19.41,-155.29,"lava fountains"],["Krakatau","Indonesia",-6.1,105.42,"tall plumes"],["Lewotolok","Indonesia",-8.27,123.51,"ash and a lava flow"],["Marapi","Indonesia",-0.38,100.47,"eruption picked up by seismometers"],["Mayon","Philippines",13.26,123.69,"rockfalls and gas"],["Merapi","Indonesia",-7.54,110.45,"lava dome avalanches"],["Nevados de Chillan","Chile",-36.86,-71.38,"ash and gas plumes"],["Purace","Colombia",2.32,-76.4,"ash and tremors"],["Reventador","Ecuador",-0.08,-77.66,"daily explosions"],["Sabancaya","Peru",-15.79,-71.86,"gas and ash"],["Sangay","Ecuador",-2,-78.34,"explosions and ash"],["Semeru","Indonesia",-8.11,112.92,"ash and pyroclastic flows"],["Sheveluch","Russia",56.65,161.36,"lava dome and explosions"],["Stromboli","Italy",38.79,15.21,"Strombolian bursts"],["Yasur","Vanuatu",-19.53,169.44,"frequent explosions"]];
+
+const FEED='https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson';
+const FLARE_FEED='https://services.swpc.noaa.gov/json/goes/primary/xray-flares-7-day.json';
+const KP_FEED='https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json';
+const LAYERS=[['quake','Earthquakes','--hot'],['volc','Volcanoes','--lava'],['sea','Ocean','--sea'],['sun','Sun','--sun'],['aur','Aurora','--aur']];
+const $=id=>document.getElementById(id);
+const cv=$('map'),cx=cv.getContext('2d');
+const SCALE=[0,2,4,7,9];
+let quakes=[],flares=FLARES.map(([t,c])=>[Date.parse(t),c]),kp=KP.map(([t,k])=>[Date.parse(t),k]);
+let live=false,ac=null,master,droneG,droneF,playing=false,pos=0,last=0,clockT=0,seen=new Set(),dots=[],pulses=[],kpNow=2;
+const fx={};
+const on=k=>$('L-'+k).checked;
+
+$('layers').innerHTML=LAYERS.map(([k,n,c])=>`<label for="L-${k}"><input id="L-${k}" type="checkbox" checked><i style="background:var(${c})"></i>${n}</label>`).join('');
+const loopMs=()=>(+$('speed').value)*60000;
+$('speed').oninput=()=>{$('speedv').textContent=$('speed').value+' min'};
+
+function size(){const r=devicePixelRatio||1;cv.width=cv.clientWidth*r;cv.height=cv.clientHeight*r;cx.setTransform(r,0,0,r,0,0);draw(performance.now())}
+const ro=new ResizeObserver(size);ro.observe(cv);
+const xy=(lat,lon)=>[(lon+180)/360*cv.clientWidth,(90-lat)/180*cv.clientHeight];
+
+function draw(now){
+  const w=cv.clientWidth,h=cv.clientHeight;
+  cx.fillStyle='#050812';cx.fillRect(0,0,w,h);
+  // aurora glow at both poles
+  if(on('aur')){const a=Math.min(.45,Math.max(0,(kpNow-1)/8))*(0.8+0.2*Math.sin(now/900));
+    for(const top of[true,false]){const g=cx.createLinearGradient(0,top?0:h,0,top?h*.28:h*.72);g.addColorStop(0,`rgba(125,255,154,${a})`);g.addColorStop(1,'rgba(125,255,154,0)');cx.fillStyle=g;cx.fillRect(0,top?0:h*.72,w,h*.28)}}
+  cx.strokeStyle='#121a33';cx.lineWidth=1;
+  for(let lon=-180;lon<=180;lon+=30){const x=xy(0,lon)[0];cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,h);cx.stroke()}
+  for(let lat=-60;lat<=60;lat+=30){const y=xy(lat,0)[1];cx.beginPath();cx.moveTo(0,y);cx.lineTo(w,y);cx.stroke()}
+  // ocean buoys and volcanoes, always shown faintly
+  if(on('sea')){cx.fillStyle='#3ad1c255';for(const b of BUOYS){const[x,y]=xy(b[1],b[2]);cx.fillRect(x-1.5,y-1.5,3,3)}}
+  if(on('volc')){cx.fillStyle='#ff4a6e88';for(const v of VOLC){const[x,y]=xy(v[2],v[3]);cx.beginPath();cx.moveTo(x,y-5);cx.lineTo(x+4,y+3);cx.lineTo(x-4,y+3);cx.fill()}}
+  // ocean sweep line
+  if(playing&&on('sea')){const x=pos*w;cx.strokeStyle='#3ad1c233';cx.lineWidth=2;cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,h);cx.stroke()}
+  // quake dots
+  for(const d of dots){
+    const age=(now-d.born)/1000,[x,y]=xy(d.lat,d.lon),r=1.5+d.mag*1.3;
+    cx.fillStyle=d.deep>300?'#4fb3ffaa':d.deep>70?'#ffd16688':'#ff7a3daa';
+    cx.beginPath();cx.arc(x,y,r,0,7);cx.fill();
+    if(age<3){cx.strokeStyle=`rgba(255,180,120,${1-age/3})`;cx.lineWidth=2;cx.beginPath();cx.arc(x,y,r+age*18*d.mag/4,0,7);cx.stroke()}
+  }
+  // ripples for other layers
+  pulses=pulses.filter(p=>now-p.born<p.life);
+  for(const p of pulses){
+    const k=(now-p.born)/p.life,a=1-k;
+    if(p.kind==='sun'){const sx=w-34,sy=34;cx.fillStyle=`rgba(255,216,74,${a*.8})`;cx.beginPath();cx.arc(sx,sy,12+k*30*p.size,0,7);cx.fill();continue}
+    const[x,y]=xy(p.lat,p.lon);
+    cx.strokeStyle=p.kind==='volc'?`rgba(255,74,110,${a})`:`rgba(58,209,194,${a*.8})`;cx.lineWidth=p.kind==='volc'?3:1.5;
+    cx.beginPath();cx.arc(x,y,4+k*28*p.size,0,7);cx.stroke();
+  }
+  if(on('sun')){cx.fillStyle='#ffd84a';cx.beginPath();cx.arc(w-34,34,7,0,7);cx.fill()}
+}
+
+function buf(brown){const n=ac.sampleRate*2,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);let l=0;
+  for(let i=0;i<n;i++){const w=Math.random()*2-1;if(brown){l=(l+.02*w)/1.02;d[i]=l*3.5}else d[i]=w}return b}
+
+function audio(){
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  master=ac.createGain();master.gain.value=$('vol').value/100;
+  const comp=ac.createDynamicsCompressor();master.connect(comp).connect(ac.destination);
+  fx.dl=ac.createDelay(2);fx.fb=ac.createGain();fx.wet=ac.createGain();
+  master.connect(fx.dl);fx.dl.connect(fx.fb).connect(fx.dl);fx.dl.connect(fx.wet).connect(comp);
+  fx.brown=buf(true);fx.white=buf(false);
+  droneG=ac.createGain();droneG.gain.value=$('drone').checked?.08:0;droneG.connect(master);
+  // aurora choir: soft high sines with slow tremolo; volume follows Kp
+  fx.aur=ac.createGain();fx.aur.gain.value=0;fx.aur.connect(master);
+  [1046.5,1318.5,1568,2093].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),l=ac.createOscillator(),lg=ac.createGain();
+    o.frequency.value=f*(1+i*.001);g.gain.value=.25;l.frequency.value=.13+i*.07;lg.gain.value=.22;l.connect(lg).connect(g.gain);o.connect(g).connect(fx.aur);o.start();l.start()});
+  setDrone();
+}
+
+function setDrone(){
+  (fx.nodes||[]).forEach(n=>{try{n.stop()}catch(e){}});
+  if(fx.out)fx.out.disconnect();
+  const set=$('set').value,nodes=[],osc=(f,type,dest)=>{const o=ac.createOscillator();o.type=type;o.frequency.value=f;o.connect(dest);o.start();nodes.push(o);return o};
+  droneF=ac.createBiquadFilter();droneF.type='lowpass';
+  const out=ac.createGain();droneF.connect(out).connect(droneG);
+  if(set==='ocean'){
+    const s=ac.createBufferSource();s.buffer=fx.brown;s.loop=true;s.connect(droneF);s.start();nodes.push(s);
+    const g=ac.createGain();g.gain.value=.5;g.connect(droneF);osc(41.2,'sine',g);
+    droneF.frequency.value=380;out.gain.value=1.5;
+  }else if(set==='temple'){
+    osc(65.41,'triangle',droneF);osc(98,'triangle',droneF);osc(130.81,'sine',droneF);
+    droneF.frequency.value=650;out.gain.value=.9;
+  }else{
+    for(const f of[55,55.4,82.4])osc(f,'sawtooth',droneF);
+    droneF.frequency.value=500;out.gain.value=1;
+  }
+  const lg=ac.createGain();lg.gain.value=150;lg.connect(droneF.frequency);osc(.05,'sine',lg);
+  fx.nodes=nodes;fx.out=out;fx.base=droneF.frequency.value;
+  fx.dl.delayTime.value=set==='ocean'?.7:set==='temple'?.5:.42;
+  fx.fb.gain.value=set==='ocean'?.55:.35;
+  fx.wet.gain.value=set==='ocean'?.45:.3;
+}
+
+function env(g,t,peak,att,dec){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+att+dec)}
+function tone(f,type,peak,att,dec,dest,t,glide){
+  const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);
+  if(glide)o.frequency.exponentialRampToValueAtTime(glide,t+att+dec*.8);
+  env(g,t,peak,att,dec);o.connect(g).connect(dest);o.start(t);o.stop(t+att+dec+.1);return o}
+function noise(b,t,peak,dec,type,freq,dest,att=.005,q=1){
+  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;s.loop=true;f.type=type;f.frequency.value=freq;f.Q.value=q;
+  env(g,t,peak,att,dec);s.connect(f).connect(g).connect(dest);s.start(t);s.stop(t+att+dec+.1);return f}
+function panner(lon){const p=ac.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,lon/180));p.connect(master);return p}
+
+function log(tag,color,text){
+  const li=document.createElement('li'),b=document.createElement('b'),s=document.createElement('span');
+  b.textContent=tag;b.style.color=`var(${color})`;s.textContent=text;li.append(b,s);
+  $('log').prepend(li);while($('log').children.length>40)$('log').lastChild.remove();
+}
+
+function hit(q){
+  const [,mag,depth,lat,lon,place]=q,t=ac.currentTime,v=Math.min(1,(mag-2)/4),set=$('set').value;
+  const tier=mag>=5?2:mag>=4?1:0,pan=panner(lon);
+  const step=Math.max(0,Math.round((1-Math.min(depth,600)/600)*14)),semi=SCALE[step%5]+12*Math.floor(step/5);
+  const f=130.8*2**(semi/12);
+  if(set==='temple'){
+    if(tier===0)[1,2.76,5.4].forEach((p,i)=>tone(f*2*p,'sine',(.16*v+.05)/(i+1),.003,2.4/(i+1),pan,t));
+    else if(tier===1){tone(f,'sine',.4,.003,1,pan,t);tone(f*4,'sine',.12,.002,.25,pan,t);noise(fx.white,t,.12,.03,'bandpass',2500,pan)}
+    else{const g0=f/2;[1,1.48,2.09,2.66,3.3].forEach((p,i)=>tone(g0*p,'sine',.34/(i+1),.01,10-i*1.5,pan,t,g0*p*.985));noise(fx.white,t,.3,.5,'lowpass',900,pan)}
+  }else if(set==='ocean'){
+    if(tier===0)tone(f*4,'sine',.18*v+.06,.004,2.6,pan,t);
+    else if(tier===1){
+      const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=900;lp.connect(pan);
+      const o=tone(f*1.5,'triangle',.3,.3,2.6,lp,t,f*.85);
+      const l=ac.createOscillator(),lg=ac.createGain();l.frequency.value=5;lg.gain.value=f*.02;l.connect(lg).connect(o.frequency);l.start(t);l.stop(t+3.2);
+    }else{tone(90,'sine',.8,.01,3.2,pan,t,30);noise(fx.brown,t,1,5,'lowpass',240,pan)}
+  }else{
+    const o=ac.createOscillator(),g=ac.createGain(),f0=depth>300?70:depth>70?110:160;
+    o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(38,t+.35);
+    g.gain.setValueAtTime(.9*v+.1,t);g.gain.exponentialRampToValueAtTime(.001,t+.6);
+    o.connect(g).connect(pan);o.start(t);o.stop(t+.7);
+    tone(f,'triangle',.25*v+.05,.02,1.5+mag*.4,pan,t);
+  }
+  dots.push({lat,lon,mag,deep:depth,born:performance.now()});if(dots.length>400)dots.shift();
+  log('M'+(+mag).toFixed(1),'--hot',place+', '+Math.round(depth)+' km deep');
+  const busy=dots.filter(d=>performance.now()-d.born<20000).length;
+  droneF.frequency.setTargetAtTime(Math.max(fx.base*.35,fx.base-busy*50),t,2);
+}
+
+function volcano(v,i){
+  const t=ac.currentTime,pan=panner(v[3]),f=49*2**(SCALE[i%5]/12);
+  const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=380;lp.connect(pan);
+  tone(f,'sine',.28,1.6,4.5,lp,t);tone(f*1.5,'triangle',.12,1.8,4,lp,t);tone(f*1.006,'sine',.18,1.6,4.5,lp,t);
+  noise(fx.brown,t,.35,4,'lowpass',180,pan,1.4);
+  pulses.push({kind:'volc',lat:v[2],lon:v[3],born:performance.now(),life:5000,size:1.3});
+  log('Volcano','--lava',`${v[0]}, ${v[1]}: ${v[4]}`);
+}
+
+function swell(b){
+  const t=ac.currentTime,pan=panner(b[2]),h=b[3],peak=Math.min(.22,.03+h*.025);
+  const f=noise(fx.brown,t,peak,2.4,'bandpass',220+b[4]*18,pan,1.3,.7);
+  f.frequency.setValueAtTime(180,t);f.frequency.linearRampToValueAtTime(380+h*60,t+1.3);f.frequency.linearRampToValueAtTime(160,t+3.6);
+  pulses.push({kind:'sea',lat:b[1],lon:b[2],born:performance.now(),life:2500,size:Math.min(1.6,h/4)});
+  if(h>=5)log('Big wave','--sea',`Buoy ${b[0]}: ${h} m waves`);
+}
+
+function flare(fl){
+  const t=ac.currentTime,cls=fl[1],lvl={A:.3,B:.6,C:1,M:2,X:3}[cls[0]]||1,n=parseFloat(cls.slice(1))||1,s=Math.min(2.2,lvl*(.6+n/10));
+  const p=panner(0);
+  tone(1600,'sine',.04*s,.05,2.6,p,t,3200);tone(2400,'sine',.025*s,.08,2.2,p,t,4800);
+  noise(fx.white,t,.03*s,1.8,'highpass',6000,p,.05);
+  pulses.push({kind:'sun',born:performance.now(),life:2200,size:s});
+  log('Sun','--sun',`${cls} solar flare`);
+}
+
+const take=f=>[f.properties.time,f.properties.mag,f.geometry.coordinates[2],f.geometry.coordinates[1],f.geometry.coordinates[0],f.properties.place||'Unknown'];
+async function getJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;return r.json()}
+
+async function load(){
+  try{quakes=(await getJSON(FEED)).features.map(take);live=true}catch(e){quakes=SAMPLE.slice();live=false}
+  if(live){
+    try{flares=(await getJSON(FLARE_FEED)).map(x=>[Date.parse(x.begin_time),x.max_class]).filter(x=>x[1])}catch(e){}
+    try{kp=(await getJSON(KP_FEED)).slice(1).map(r=>[Date.parse(r[0]+'Z'),+r[1]])}catch(e){}
+  }
+  quakes.sort((a,b)=>a[0]-b[0]);flares.sort((a,b)=>a[0]-b[0]);quakes.forEach(q=>seen.add(q[0]+':'+q[3]));
+  $('mode').textContent=live?'Live from USGS':'Replay of real data';
+  $('mode').classList.toggle('live',live);
+  $('note').textContent=(live?'Earthquakes play live from USGS, and new ones play the moment they come in. '
+    :'This view cannot reach live feeds, so it replays real data from 15 to 16 December 2026. Put this page on its own website and the quakes, flares and aurora go live. ')
+    +'Sources: USGS (quakes), Smithsonian Global Volcanism Program (volcanoes, weekly), NOAA NDBC (buoys), NOAA SWPC (flares and Kp).';
+}
+
+async function poll(){
+  if(!live)return;
+  try{for(const f of (await getJSON(FEED)).features){const q=take(f),k=q[0]+':'+q[3];
+      if(!seen.has(k)){seen.add(k);quakes.push(q);if(playing&&on('quake'))hit(q)}}
+    quakes.sort((a,b)=>a[0]-b[0]);
+  }catch(e){}
+}
+
+function kpAt(t){let v=kp[0]?.[1]??2;for(const[k,val]of kp){if(k<=t)v=val;else break}return v}
+
+function frame(now){
+  requestAnimationFrame(frame);
+  if(playing&&quakes.length){
+    const span=Math.max(1,quakes.at(-1)[0]-quakes[0][0]),dt=now-last;last=now;
+    const prev=pos;pos=(pos+dt/loopMs())%1;
+    const cross=p=>pos>=prev?(p>prev&&p<=pos):(p>prev||p<=pos);
+    const at=p=>quakes[0][0]+p*span;
+    if(on('quake'))for(const q of quakes)if(cross((q[0]-quakes[0][0])/span))hit(q);
+    if(on('volc'))VOLC.forEach((v,i)=>{if(cross((i+.5)/VOLC.length))volcano(v,i)});
+    if(on('sea'))for(const b of BUOYS)if(cross((b[2]+180)/360))swell(b);
+    if(on('sun')&&flares.length>1){const f0=flares[0][0],fs=Math.max(1,flares.at(-1)[0]-f0);for(const f of flares)if(cross((f[0]-f0)/fs))flare(f)}
+    clockT=at(pos);kpNow=kpAt(clockT);
+    fx.aur.gain.setTargetAtTime(on('aur')?Math.max(0,(kpNow-1)*.02):0,ac.currentTime,3);
+    if(pos<prev)dots=dots.filter(d=>now-d.born<4000);
+    $('bar').style.width=(pos*100)+'%';
+    $('clock').textContent=new Date(clockT).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})+'  ·  Kp '+kpNow.toFixed(1);
+  }
+  draw(now);
+}
+
+$('go').onclick=async()=>{
+  $('go').textContent='Tuning up...';
+  try{if(!ac)audio();await ac.resume()}catch(e){$('go').textContent='Sound is blocked here';return}
+  await load();
+  $('log').innerHTML='';
+  $('go').hidden=true;playing=true;last=performance.now();
+  setInterval(poll,60000);
+};
+$('stop').onclick=async()=>{
+  if(!ac)return;
+  playing=!playing;$('stop').textContent=playing?'Pause':'Play';
+  if(playing){last=performance.now();await ac.resume()}else await ac.suspend();
+};
+$('vol').oninput=()=>{if(master)master.gain.value=$('vol').value/100};
+try{const s=localStorage.getItem('po-set');if(s)$('set').value=s}catch(e){}
+$('set').onchange=()=>{try{localStorage.setItem('po-set',$('set').value)}catch(e){}if(ac)setDrone()};
+$('drone').onchange=()=>{if(droneG)droneG.gain.setTargetAtTime($('drone').checked?.08:0,ac.currentTime,.5)};
+size();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
